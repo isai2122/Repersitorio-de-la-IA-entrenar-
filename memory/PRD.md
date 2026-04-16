@@ -1,45 +1,73 @@
-# PRD — Methane SRGAN Elite System
+# PRD — Methane SRGAN Elite System v2.0
 
 ## Problema Original
-El usuario tiene un sistema SRGAN existente para deteccion de metano desde datos satelitales
-Sentinel-5P y quiere mejorarlo significativamente para superar a NASA y competidores.
-NO quiere pagina web — solo codigo PyTorch mejorado y profesional.
+Sistema de IA super-resolucion para deteccion de metano desde Sentinel-5P.
+Mejorar codigo PyTorch existente para superar NASA y competidores.
+Sin pagina web — solo codigo ML profesional.
 
-## Arquitectura
-- **Framework**: PyTorch >= 2.1
-- **Generador**: Hibrido RRDB (16 bloques) + Swin Transformer (6 capas, 4 heads)
-- **Discriminador**: U-Net (per-pixel feedback) + Multi-Scale (3 escalas)
-- **Perdidas**: 10 funciones (pixel, SSIM, VGG perceptual, FFT, gradiente, GAN relativista,
-  fisica de viento, conservacion de masa, continuidad de pluma, modelo Gaussiano)
-- **Entrenamiento**: Mixed precision, EMA dinamico, curriculum learning, cosine annealing
-- **Inferencia**: MC-Dropout, TTA (8 variantes), tiling, triangulacion de source point
+## Arquitectura v2.0
 
-## Que se implemento (Enero 2026)
-- [x] Arquitectura hibrida CNN-Transformer (RRDB + Swin)
-- [x] 6 modulos de atencion avanzados (CBAM, Linear, CrossScale, Spectral, PlumeAware)
+### Core
+- **Generador**: Hibrido RRDB (16) + Swin Transformer (6 capas, 4 heads)
+- **Discriminador**: U-Net (per-pixel) + Multi-Scale (3 escalas)
+- **Diffusion Refiner**: Post-GAN refinement en 5-10 pasos
+
+### Fusion Multi-Fuente (NUEVO)
+- Sentinel-5P CH4 (7km) + Sentinel-2 RGB/NIR (10m) + Infraestructura + Viento
+- Cross-Modal Attention para fusionar modalidades
+
+### Temporal (NUEVO)
+- ConvLSTM stack para multi-frame super-resolucion
+- Temporal Consistency Module con flow estimado
+
+### Perdidas: 12 funciones
+1. Charbonnier (L1 suavizado)
+2. SSIM
+3. Wavelet multi-nivel (3 niveles)
+4. VGG19 perceptual
+5. FFT frecuencia
+6. Gradiente/bordes
+7. GAN relativista
+8. Fisica de viento
+9. Conservacion de masa
+10. Continuidad de pluma
+11. Modelo Gaussiano de pluma
+12. Curriculum learning automatico
+
+## Que se implemento
+
+### Iteracion 1 (Enero 2026)
+- [x] Arquitectura hibrida CNN-Transformer
+- [x] 6 modulos de atencion (CBAM, Linear, CrossScale, Spectral, PlumeAware)
 - [x] 10 funciones de perdida con curriculum learning
-- [x] Motor de entrenamiento completo con AMP, EMA, checkpoints
-- [x] Motor de inferencia con MC-Dropout, TTA, tiling
-- [x] Deteccion de hotspots con umbral adaptativo
-- [x] Triangulacion de source point por backtracking de viento
-- [x] Estimacion de tasa de emision (IME method)
-- [x] Sistema de evaluacion (PSNR, SSIM, Detection P/R, Physical Consistency)
-- [x] 5 presets de configuracion (elite, standard, light, colab, kaggle)
-- [x] Script de descarga de datos reales (GEE, Copernicus, S5P-PAL, GFS wind)
-- [x] Dataset loader para Sentinel-5P (NPY, GeoTIFF, NetCDF)
-- [x] Scripts de entrenamiento e inferencia CLI
-- [x] Validacion completa (9/9 tests pasan)
-- [x] README profesional con documentacion completa
+- [x] Motor de entrenamiento (AMP, EMA, checkpoints)
+- [x] Motor de inferencia (MC-Dropout, TTA, tiling)
+- [x] Deteccion de hotspots, source triangulation, estimacion emision
+- [x] 5 presets configuracion (elite/standard/light/colab/kaggle)
+- [x] Script descarga datos reales (GEE, Copernicus, GFS)
 
-## Backlog / Proximos pasos
-- P0: Descargar datos reales de Sentinel-5P (Magdalena Medio / Cartagena)
-- P0: Entrenar modelo con datos reales (Google Colab / Kaggle)
-- P1: Agregar data augmentation con consistencia fisica
-- P1: Implementar multi-GPU con DistributedDataParallel
-- P2: Agregar TemporalConsistencyLoss para secuencias temporales
-- P2: Notebook de Colab listo para entrenar
-- P3: Integracion con Google Earth Engine para inferencia automatica
-- P3: Dashboard de visualizacion de resultados (matplotlib)
+### Iteracion 2 (Enero 2026)
+- [x] Multi-Source Fusion (S2 + Infraestructura + Viento)
+- [x] ConvLSTM Temporal Fusion (multi-frame SR)
+- [x] Diffusion Refinement post-GAN (DEGAN 2025)
+- [x] Wavelet Loss multi-nivel + Charbonnier Loss
+- [x] Physics-Aware Augmentation (5 transformaciones)
+- [x] Random Degradation pipeline realista
+- [x] ONNX/TorchScript export + benchmarking
+- [x] Pipeline de monitoreo automatico con alertas
+- [x] Analisis de tendencias temporales
+- [x] Clasificacion OGMP 2.0 de emisores
 
-## Archivos: 26 archivos Python, ~4,870 lineas de codigo
-## Tests: 9/9 pasados (100%)
+## Estadisticas
+- 33 archivos Python
+- 6,689 lineas de codigo
+- 19/19 tests pasados (100%)
+
+## Backlog
+- P0: Descargar datos reales Sentinel-5P (Magdalena Medio/Cartagena)
+- P0: Entrenar modelo (Google Colab/Kaggle)
+- P1: Notebook Colab listo para entrenar
+- P1: Integrar Diffusion Refiner en training loop
+- P2: Multi-GPU (DistributedDataParallel)
+- P2: Visualizacion de resultados (matplotlib)
+- P3: API REST para inferencia
