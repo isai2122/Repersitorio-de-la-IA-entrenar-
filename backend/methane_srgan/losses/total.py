@@ -15,6 +15,7 @@ from .adversarial import RelativisticGANLoss, DualDiscriminatorLoss
 from .perceptual import PerceptualLoss, FFTLoss, GradientLoss, SSIMLoss
 from .physics import (WindPhysicsLoss, MassConservationLoss,
                       PlumeContinuityLoss, GaussianPlumeModelLoss)
+from .wavelet import WaveletLoss, CharbonnierLoss
 
 
 class TotalGeneratorLoss(nn.Module):
@@ -40,13 +41,15 @@ class TotalGeneratorLoss(nn.Module):
         w_mass: float = 0.02,
         w_continuity: float = 0.01,
         w_plume_model: float = 0.03,
+        w_wavelet: float = 0.05,
+        w_charbonnier: float = 0.3,
         scale: int = 8,
         use_dual_disc: bool = False,
     ):
         super().__init__()
 
         # Perdidas de reconstruccion
-        self.pixel_loss = nn.L1Loss()
+        self.pixel_loss = CharbonnierLoss()
         self.ssim_loss = SSIMLoss()
 
         # Perdidas perceptuales
@@ -66,6 +69,10 @@ class TotalGeneratorLoss(nn.Module):
         self.continuity_loss = PlumeContinuityLoss()
         self.plume_model_loss = GaussianPlumeModelLoss()
 
+        # Perdidas wavelet y charbonnier
+        self.wavelet_loss = WaveletLoss(levels=3)
+        self.charbonnier_loss = CharbonnierLoss()
+
         # Pesos
         self.w = {
             'pixel': w_pixel,
@@ -78,6 +85,8 @@ class TotalGeneratorLoss(nn.Module):
             'mass': w_mass,
             'continuity': w_continuity,
             'plume_model': w_plume_model,
+            'wavelet': w_wavelet,
+            'charbonnier': w_charbonnier,
         }
 
     def forward(
@@ -111,7 +120,7 @@ class TotalGeneratorLoss(nn.Module):
         # Progreso del entrenamiento [0, 1]
         progress = min(epoch / max(max_epochs, 1), 1.0)
 
-        # ─── Fase 1: Pixel + SSIM (siempre activos) ───
+        # ─── Fase 1: Pixel + SSIM + Charbonnier + Wavelet (siempre activos) ───
         l_pixel = self.pixel_loss(sr, hr)
         losses['pixel'] = l_pixel.item()
         total = total + self.w['pixel'] * l_pixel
@@ -119,6 +128,14 @@ class TotalGeneratorLoss(nn.Module):
         l_ssim = self.ssim_loss(sr, hr)
         losses['ssim'] = l_ssim.item()
         total = total + self.w['ssim'] * l_ssim
+
+        l_charb = self.charbonnier_loss(sr, hr)
+        losses['charbonnier'] = l_charb.item()
+        total = total + self.w['charbonnier'] * l_charb
+
+        l_wavelet = self.wavelet_loss(sr, hr)
+        losses['wavelet'] = l_wavelet.item()
+        total = total + self.w['wavelet'] * l_wavelet
 
         # ─── Fase 2: Perceptual + Gradient + FFT (desde 10%) ───
         if progress >= 0.1:
