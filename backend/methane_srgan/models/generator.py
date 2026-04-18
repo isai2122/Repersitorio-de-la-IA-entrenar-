@@ -28,6 +28,7 @@ from .blocks import (RRDB, SwinStage, SubPixelUpsample,
                      AdaptiveConv2d, ECA)
 from .attention import (CBAM, LinearAttention, CrossScaleAttention,
                         PlumeAwareAttention, SpectralAttention)
+from .fusion import MultiSourceFusion
 
 
 class HybridGeneratorRRDB(nn.Module):
@@ -91,6 +92,15 @@ class HybridGeneratorRRDB(nn.Module):
         # ─── Dropout para MC-Dropout (incertidumbre) ───
         self.mc_dropout = nn.Dropout2d(dropout)
 
+        # ─── Fusion Multi-Fuente (Sentinel-2, Infra, Viento) ───
+        self.fusion_module = MultiSourceFusion(
+            ch4_channels=n_feat,
+            use_s2=True,
+            use_infra=True,
+            use_wind=True,
+            aux_dim=32
+        )
+
         # ─── Upsampling progresivo ───
         # scale=8 -> 3 etapas de x2 (2^3=8)
         # scale=4 -> 2 etapas de x2
@@ -130,7 +140,10 @@ class HybridGeneratorRRDB(nn.Module):
                 if m.bias is not None:
                     nn.init.zeros_(m.bias)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, 
+                s2: Optional[torch.Tensor] = None,
+                infra: Optional[torch.Tensor] = None,
+                wind: Optional[torch.Tensor] = None) -> torch.Tensor:
         B, C, H, W = x.shape
 
         # Head
@@ -150,6 +163,9 @@ class HybridGeneratorRRDB(nn.Module):
 
         # Fusion CNN + Transformer
         fused = self.fusion(torch.cat([rrdb_out, swin_out], dim=1))
+
+        # Fusion Multi-Fuente (S2, Infra, Viento)
+        fused = self.fusion_module(fused, s2, infra, wind)
 
         # Skip connection global
         fused = fused + identity

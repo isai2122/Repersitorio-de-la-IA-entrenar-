@@ -70,6 +70,19 @@ DEFAULT_CONFIG = {
     # ── Hardware ──
     'device': 'auto',                # 'auto', 'cuda', 'cpu'
     'save_every': 25,
+
+    # ── Fusion Multi-Fuente ──
+    'use_fusion': False,             # Activar modulo de fusion
+    'use_s2': True,                  # Usar Sentinel-2 RGB/NIR
+    'use_infra': True,               # Usar mapas de infraestructura
+    'use_wind': True,                # Usar campo de viento en fusion
+    'aux_dim': 32,                   # Dimension de features auxiliares
+
+    # ── Refinamiento por Difusion ──
+    'use_diffusion': False,          # Activar refinamiento por difusion
+    'diff_steps': 10,                # Pasos de denoising
+    'diff_noise_level': 0.3,         # Nivel de ruido inicial (0-1)
+    'w_diffusion': 0.1,              # Peso de la perdida de difusion
 }
 
 

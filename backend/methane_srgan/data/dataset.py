@@ -54,6 +54,8 @@ class MethaneSRDataset(Dataset):
         self.lr_dir = os.path.join(data_dir, 'lr')
         self.hr_dir = os.path.join(data_dir, 'hr')
         self.wind_dir = os.path.join(data_dir, 'wind')
+        self.s2_dir = os.path.join(data_dir, 's2')
+        self.infra_dir = os.path.join(data_dir, 'infra')
 
         # Determinar modo: paired (LR+HR) o single (solo HR)
         if os.path.exists(self.hr_dir):
@@ -67,6 +69,8 @@ class MethaneSRDataset(Dataset):
             self.lr_files = []
 
         self.has_wind = os.path.exists(self.wind_dir)
+        self.has_s2 = os.path.exists(self.s2_dir)
+        self.has_infra = os.path.exists(self.infra_dir)
         self.paired = len(self.lr_files) > 0 and len(self.hr_files) > 0
 
         if len(self.hr_files) == 0 and len(self.lr_files) == 0:
@@ -131,6 +135,26 @@ class MethaneSRDataset(Dataset):
                     wv = self._resize_to(wv, hr.shape[-2], hr.shape[-1])
                 result['wind_u'] = torch.from_numpy(wu.copy()).float()
                 result['wind_v'] = torch.from_numpy(wv.copy()).float()
+                # Para el generador unificado
+                result['wind_uv'] = torch.cat([result['wind_u'], result['wind_v']], dim=0)
+
+        # Cargar Sentinel-2 si existe
+        if self.has_s2:
+            s2_file = os.path.join(self.s2_dir, os.path.basename(self.hr_files[idx % len(self.hr_files)]))
+            if os.path.exists(s2_file):
+                s2 = np.load(s2_file)
+                if hr is not None:
+                    s2 = self._resize_to(s2, hr.shape[-2], hr.shape[-1])
+                result['s2'] = torch.from_numpy(s2.copy()).float()
+
+        # Cargar Infraestructura si existe
+        if self.has_infra:
+            infra_file = os.path.join(self.infra_dir, os.path.basename(self.hr_files[idx % len(self.hr_files)]))
+            if os.path.exists(infra_file):
+                infra = np.load(infra_file)
+                if hr is not None:
+                    infra = self._resize_to(infra, hr.shape[-2], hr.shape[-1])
+                result['infra'] = torch.from_numpy(infra.copy()).float()
 
         return result
 
@@ -236,12 +260,17 @@ class MethaneSRDataset(Dataset):
         """Redimensiona array a (C, h, w)."""
         if arr.ndim == 2:
             arr = arr[np.newaxis, ...]
-        C = arr.shape[0]
+        
+        # Manejar casos donde arr tiene mas de 3 dimensiones (ej. [1, 1, H, W])
+        if arr.ndim > 3:
+            arr = arr.reshape(-1, arr.shape[-2], arr.shape[-1])
+            
+        C, h_in, w_in = arr.shape
         result = np.zeros((C, h, w), dtype=arr.dtype)
         import scipy.ndimage as ndi
         for c in range(C):
-            zoom_h = h / arr.shape[1]
-            zoom_w = w / arr.shape[2]
+            zoom_h = h / h_in
+            zoom_w = w / w_in
             result[c] = ndi.zoom(arr[c], (zoom_h, zoom_w), order=1)
         return result
 

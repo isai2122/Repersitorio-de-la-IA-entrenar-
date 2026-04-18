@@ -28,6 +28,7 @@ from ..models.generator import HybridGeneratorRRDB, LightGenerator
 from ..models.discriminator import (UNetDiscriminator,
                                      MultiScaleDiscriminator,
                                      DualDiscriminator)
+from ..models.diffusion import DiffusionRefiner
 from ..losses.total import TotalGeneratorLoss
 from ..losses.adversarial import (RelativisticGANLoss, HingeLoss,
                                    r1_gradient_penalty)
@@ -115,6 +116,18 @@ class Trainer:
         self.ema = EMA(self.gen,
                        decay=cfg.get('ema_decay', 0.9999),
                        warmup_steps=cfg.get('ema_warmup', 2000))
+
+        # Diffusion Refiner
+        if cfg.get('use_diffusion', False):
+            self.refiner = DiffusionRefiner(
+                channels=cfg.get('out_channels', 1),
+                hidden=64,
+                n_refine_steps=cfg.get('diff_steps', 10),
+                noise_level=cfg.get('diff_noise_level', 0.3)
+            ).to(self.device)
+            self.opt_ref = optim.AdamW(self.refiner.parameters(), lr=1e-4)
+        else:
+            self.refiner = None
 
         # Log parametros
         n_gen = sum(p.numel() for p in self.gen.parameters()) / 1e6
@@ -252,7 +265,10 @@ class Trainer:
             if use_amp:
                 with autocast('cuda'):
                     with torch.no_grad():
-                        sr = self.gen(lr)
+                        sr = self.gen(lr, 
+                                     s2=batch.get('s2').to(self.device) if 's2' in batch else None,
+                                     infra=batch.get('infra').to(self.device) if 'infra' in batch else None,
+                                     wind=batch.get('wind_uv').to(self.device) if 'wind_uv' in batch else None)
                     real_pred = self.disc(hr)
                     fake_pred = self.disc(sr.detach())
                     d_loss = self.loss_d.disc_loss(real_pred, fake_pred)
@@ -288,7 +304,10 @@ class Trainer:
 
             if use_amp:
                 with autocast('cuda'):
-                    sr = self.gen(lr)
+                    sr = self.gen(lr,
+                                 s2=batch.get('s2').to(self.device) if 's2' in batch else None,
+                                 infra=batch.get('infra').to(self.device) if 'infra' in batch else None,
+                                 wind=batch.get('wind_uv').to(self.device) if 'wind_uv' in batch else None)
                     real_pred = self.disc(hr)
                     fake_pred = self.disc(sr)
                     lr_ch4 = lr[:, :1, :, :]
@@ -307,6 +326,15 @@ class Trainer:
                         self.gen.parameters(), grad_clip)
                     self.scaler_g.step(self.opt_g)
                     self.scaler_g.update()
+                
+                # Paso de Difusion (opcional)
+                if self.refiner is not None:
+                    self.opt_ref.zero_grad()
+                    with autocast('cuda'):
+                        diff_loss = self.refiner.training_loss(hr, sr.detach())
+                    self.scaler_g.scale(diff_loss).backward()
+                    self.scaler_g.step(self.opt_ref)
+                    metrics['diff_loss'] = metrics.get('diff_loss', 0) + diff_loss.item()
             else:
                 sr = self.gen(lr)
                 real_pred = self.disc(hr)
